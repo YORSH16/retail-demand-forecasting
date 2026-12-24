@@ -7,6 +7,25 @@ from sklearn.metrics import mean_absolute_percentage_error, mean_squared_error
 
 st.set_page_config(page_title="Rossmann Retail Demand Forecasting", layout="wide")
 
+st.markdown(
+    """
+    <style>
+    /* Agranda los iconos y botones de la barra de Plotly */
+    .modebar-btn {
+        transform: scale(1.35);
+        margin: 0 6px !important;
+    }
+    .modebar-btn svg {
+        fill: #cbd5e1 !important;
+    }
+    .modebar-btn:hover svg {
+        fill: #38bdf8 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("Retail Demand Forecasting & Inventory Optimization (Rossmann)")
 st.markdown(
     "End-to-end **ETL + XGBoost** pipeline built on real **Rossmann Store Sales** data. "
@@ -132,3 +151,43 @@ with st.expander("View Feature Importance & ETL Summary"):
         f"{z} \\times {demand_std:,.1f} \\times \\sqrt{{{lead_time}}} = {safety_stock:,}$\n"
         f"- **Reorder Point (ROP):** $(Avg\\ Daily\\ Forecast \\times Lead\\ Time) + Safety\\ Stock = {reorder_point:,}$"
     )
+
+st.markdown("---")
+st.subheader("Project Overview & Data Dictionary")
+
+st.markdown(
+    "This application demonstrates an end-to-end **retail demand forecasting pipeline** built with "
+    "real historical data from **Rossmann** (European drugstore chain). It combines automated **ETL** "
+    "in Pandas, time-series feature engineering, and **XGBoost** regression to translate daily sales "
+    "forecasts into actionable inventory policies (**Safety Stock** and **Reorder Point**)."
+)
+
+with st.expander("View Model Variables & Definitions"):
+    st.markdown(
+        """
+| Variable | Type | Description |
+| :--- | :--- | :--- |
+| **`Sales`** | Target | Daily turnover in Euros (€) for open store days (`Open == 1`, `Sales > 0`). |
+| **`Promo`** | Binary | Indicates whether the store is running a daily promotion (`1`) or not (`0`). |
+| **`dayofweek` / `month` / `year`** | Calendar | Extracted from `Date` to capture weekly and annual seasonality. |
+| **`SchoolHoliday`** | Binary | Indicates if the store was affected by public school closures. |
+| **`is_state_holiday`** | Binary | Normalized flag derived from `StateHoliday` (`a`, `b`, `c` → `1`; `0` → `0`). |
+| **`lag_7` / `lag_14`** | Time-Series | Exact sales from 7 and 14 days prior to capture weekly demand patterns. |
+| **`rolling_mean_7` / `rolling_std_7`** | Time-Series | 7-day rolling mean and standard deviation shifted by 1 day to prevent *data leakage*. |
+        """
+    )
+
+col_btn1, col_btn2, _ = st.columns([1.2, 1.2, 2.6])
+with col_btn1:
+    st.link_button(
+        "Dataset on Kaggle →",
+        "https://www.kaggle.com/competitions/rossmann-store-sales/data",
+        use_container_width=True,
+    )
+with col_btn2:
+    st.link_button(
+        "Source Code on GitHub →",
+        "https://github.com/YORSH16/retail-demand-forecasting",
+        use_container_width=True,
+    )
+
