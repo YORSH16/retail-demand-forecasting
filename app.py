@@ -63,31 +63,38 @@ st.sidebar.markdown(
     f"- **Nearest Competitor:** `{comp_dist:,.0f} m`"
 )
 
-# 2. FEATURE ENGINEERING (Sin Data Leakage)
-df_store["dayofweek"] = df_store["Date"].dt.dayofweek
-df_store["month"] = df_store["Date"].dt.month
-df_store["year"] = df_store["Date"].dt.year
-df_store["is_state_holiday"] = (df_store["StateHoliday"] != "0").astype(int)
+# 2 & 3. FEATURE ENGINEERING Y ENTRENAMIENTO EN CACHÉ
+@st.cache_data
+def train_store_model(df_all, store_id):
+    df_s = df_all[df_all["Store"] == store_id].copy()
 
-df_store["lag_7"] = df_store["Sales"].shift(7)
-df_store["lag_14"] = df_store["Sales"].shift(14)
-df_store["rolling_mean_7"] = df_store["Sales"].shift(1).rolling(7).mean()
-df_store["rolling_std_7"] = df_store["Sales"].shift(1).rolling(7).std()
+    df_s["dayofweek"] = df_s["Date"].dt.dayofweek
+    df_s["month"] = df_s["Date"].dt.month
+    df_s["year"] = df_s["Date"].dt.year
+    df_s["is_state_holiday"] = (df_s["StateHoliday"] != "0").astype(int)
 
-df_store = df_store.dropna(subset=["lag_7", "lag_14", "rolling_mean_7", "rolling_std_7"]).reset_index(drop=True)
+    df_s["lag_7"] = df_s["Sales"].shift(7)
+    df_s["lag_14"] = df_s["Sales"].shift(14)
+    df_s["rolling_mean_7"] = df_s["Sales"].shift(1).rolling(7).mean()
+    df_s["rolling_std_7"] = df_s["Sales"].shift(1).rolling(7).std()
 
-features = [
-    "dayofweek", "month", "year", "Promo", "SchoolHoliday",
-    "is_state_holiday", "lag_7", "lag_14", "rolling_mean_7", "rolling_std_7"
-]
+    df_s = df_s.dropna(subset=["lag_7", "lag_14", "rolling_mean_7", "rolling_std_7"]).reset_index(drop=True)
 
-# 3. SPLIT TEMPORAL Y ENTRENAMIENTO XGBOOST
-split_idx = len(df_store) - 60
-train_df, test_df = df_store.iloc[:split_idx], df_store.iloc[split_idx:].copy()
+    features = [
+        "dayofweek", "month", "year", "Promo", "SchoolHoliday",
+        "is_state_holiday", "lag_7", "lag_14", "rolling_mean_7", "rolling_std_7"
+    ]
 
-model = xgb.XGBRegressor(n_estimators=150, max_depth=4, learning_rate=0.05, random_state=42)
-model.fit(train_df[features], train_df["Sales"])
-test_df["forecast"] = np.maximum(0, np.round(model.predict(test_df[features])))
+    split_idx = len(df_s) - 60
+    train_df, test_df = df_s.iloc[:split_idx], df_s.iloc[split_idx:].copy()
+
+    model = xgb.XGBRegressor(n_estimators=150, max_depth=4, learning_rate=0.05, random_state=42)
+    model.fit(train_df[features], train_df["Sales"])
+    test_df["forecast"] = np.maximum(0, np.round(model.predict(test_df[features])))
+
+    return test_df, model.feature_importances_, features
+
+test_df, importances, features = train_store_model(df_all, selected_store)
 
 # 4. MÉTRICAS Y OPTIMIZACIÓN DE INVENTARIO
 mape = mean_absolute_percentage_error(test_df["Sales"], test_df["forecast"]) * 100
@@ -117,7 +124,7 @@ fig.update_layout(
 st.plotly_chart(fig, use_container_width=True)
 
 with st.expander("View Feature Importance & ETL Summary"):
-    imp_df = pd.DataFrame({"Feature": features, "Importance": model.feature_importances_}).sort_values("Importance", ascending=False)
+    imp_df = pd.DataFrame({"Feature": features, "Importance": importances}).sort_values("Importance", ascending=False)
     st.bar_chart(imp_df.set_index("Feature"))
     st.markdown(
         f"- **Rows processed (open days, sales > 0):** `{len(df_all):,}`\n"
